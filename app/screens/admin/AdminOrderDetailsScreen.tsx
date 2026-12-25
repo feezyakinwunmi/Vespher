@@ -18,6 +18,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { supabase } from '../../lib/supabase';
 import { humanize } from '../../utils/text';
 import { TC } from '../../theme/palette';
+import { PackHeader } from '../../components/PackHeader';
 
 const { width } = Dimensions.get('window');
 
@@ -350,6 +351,8 @@ export function AdminOrderDetailsScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Order items</Text>
           {order.items?.map((item: any, index: number) => (
+            <React.Fragment key={index}>
+            <PackHeader order={order} items={order.items || []} index={index} />
             <View key={index} style={styles.itemCard}>
               <View style={styles.itemImageContainer}>
                 {item.product?.image && !imageErrors[item.product.id] ? (
@@ -374,14 +377,21 @@ export function AdminOrderDetailsScreen() {
                 ₦{(item.price * item.quantity).toLocaleString()}
               </Text>
             </View>
+            </React.Fragment>
           ))}
 
           {/* Order Summary with Discount Details */}
           <View style={styles.summaryContainer}>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Subtotal</Text>
-              <Text style={styles.summaryValue}>₦{order.subtotal?.toLocaleString() || 0}</Text>
+              <Text style={styles.summaryLabel}>{(order.packaging_fee || 0) > 0 ? 'Food' : 'Subtotal'}</Text>
+              <Text style={styles.summaryValue}>₦{((order.subtotal || 0) - (order.packaging_fee || 0)).toLocaleString()}</Text>
             </View>
+            {(order.packaging_fee || 0) > 0 && (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Takeaway packs ({Array.isArray(order.packs) ? order.packs.length : 0})</Text>
+                <Text style={styles.summaryValue}>₦{(order.packaging_fee || 0).toLocaleString()}</Text>
+              </View>
+            )}
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Delivery fee</Text>
               <Text style={styles.summaryValue}>₦{order.delivery_fee?.toLocaleString() || 0}</Text>

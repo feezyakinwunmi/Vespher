@@ -37,6 +37,7 @@ import { R, naira, StatusPill, callPhone, openDirections } from '../../component
 import type { RiderStackParamList } from '../../navigation/types';
 import { fill } from '../../theme/colors';
 import { TC } from '../../theme/palette';
+import { PackHeader } from '../../components/PackHeader';
 
 type Nav = NativeStackNavigationProp<RiderStackParamList>;
 
@@ -296,9 +297,13 @@ export function RiderDeliveryScreen() {
 
           {/* Items */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Items ({order.item_count})</Text>
+            <Text style={styles.cardTitle}>
+              Items ({order.item_count}){order.pack_count > 0 ? ` · ${order.pack_count} pack${order.pack_count === 1 ? '' : 's'}` : ''}
+            </Text>
             {order.items.map((item, idx) => (
-              <View key={idx} style={[styles.item, idx > 0 && styles.itemBorder]}>
+              <React.Fragment key={idx}>
+              <PackHeader order={order} items={order.items} index={idx} />
+              <View style={[styles.item, idx > 0 && styles.itemBorder]}>
                 {item.image_url ? (
                   <Image source={{ uri: item.image_url }} style={styles.itemImg} />
                 ) : (
@@ -309,6 +314,7 @@ export function RiderDeliveryScreen() {
                 <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
                 <Text style={styles.itemQty}>×{item.quantity}</Text>
               </View>
+              </React.Fragment>
             ))}
             {order.notes ? (
               <View style={styles.noteBox}>

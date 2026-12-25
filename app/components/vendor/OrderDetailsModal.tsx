@@ -17,6 +17,7 @@ import { Linking } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import { humanize } from '../../utils/text';
 import { TC } from '../../theme/palette';
+import { PackHeader } from '../PackHeader';
 
 interface OrderDetailsModalProps {
   visible: boolean;
@@ -413,7 +414,10 @@ const renderDiscountDetails = () => {
           <Text style={styles.promotionTitle}>Promotion order</Text>
         </View>
         
-        {order.items.map((item: any, index: number) => {
+        {order.items.map((item: any, index: number) => (
+          <React.Fragment key={index}>
+          <PackHeader order={order} items={order.items || []} index={index} />
+          {(() => {
           if (item.is_promotion || item.promotion_id) {
             return (
               <View key={index} style={styles.promotionItem}>
@@ -458,7 +462,9 @@ const renderDiscountDetails = () => {
             );
           }
           return null;
-        })}
+        })()}
+          </React.Fragment>
+        ))}
       </View>
     );
   };
@@ -604,6 +610,8 @@ const renderDiscountDetails = () => {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Order items</Text>
               {order.items?.map((item: any, idx: number) => (
+                <React.Fragment key={idx}>
+                <PackHeader order={order} items={order.items || []} index={idx} />
                 <View key={idx} style={styles.itemCard}>
                   <View style={styles.itemImageContainer}>
                     {item.product?.image && !imageErrors[item.product.id] ? (
@@ -628,15 +636,22 @@ const renderDiscountDetails = () => {
                     ₦{(item.quantity * (item.price || item.product?.price)).toLocaleString()}
                   </Text>
                 </View>
+                </React.Fragment>
               ))}
               {renderPromotionDetails()}
 
               {/* Order Summary with Discount Details */}
               <View style={styles.summaryContainer}>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Subtotal</Text>
-                  <Text style={styles.summaryValue}>₦{(order.subtotal || 0).toLocaleString()}</Text>
+                  <Text style={styles.summaryLabel}>{(order.packaging_fee || 0) > 0 ? 'Food' : 'Subtotal'}</Text>
+                  <Text style={styles.summaryValue}>₦{((order.subtotal || 0) - (order.packaging_fee || 0)).toLocaleString()}</Text>
                 </View>
+                {(order.packaging_fee || 0) > 0 && (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Takeaway packs ({Array.isArray(order.packs) ? order.packs.length : 0})</Text>
+                    <Text style={styles.summaryValue}>₦{(order.packaging_fee || 0).toLocaleString()}</Text>
+                  </View>
+                )}
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Delivery fee</Text>
                   <Text style={styles.summaryValue}>₦{(order.delivery_fee || 0).toLocaleString()}</Text>

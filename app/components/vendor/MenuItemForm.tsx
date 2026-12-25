@@ -70,6 +70,7 @@ export function MenuItemForm({ onClose, onSubmit, initialData, vendorId }: MenuI
     category: initialData?.category || '',
     preparation_time: initialData?.preparation_time || '20-30 min',
     is_popular: initialData?.is_popular || false,
+    needs_pack: initialData?.needs_pack !== false,
     quantity_available: initialData?.quantity_available?.toString() || '',
     image_url: initialData?.image_url || '',
   });
@@ -342,6 +343,7 @@ export function MenuItemForm({ onClose, onSubmit, initialData, vendorId }: MenuI
         category: formData.category,
         preparation_time: formData.preparation_time,
         is_popular: formData.is_popular,
+        needs_pack: formData.needs_pack,
         quantity_available: formData.quantity_available ? parseInt(formData.quantity_available) : null,
         image_url: finalImageUrl,
         // NEW: Add health tags and ingredients
@@ -637,16 +639,31 @@ export function MenuItemForm({ onClose, onSubmit, initialData, vendorId }: MenuI
             />
 
             <View style={styles.switchContainer}>
-              <Text style={styles.label}>Mark as Popular</Text>
+              <Text style={styles.label}>Mark as popular</Text>
               <Switch
                 value={formData.is_popular}
                 onValueChange={(value) => setFormData({ ...formData, is_popular: value })}
                 trackColor={{ false: TC.raised, true: '#f97316' }}
-                thumbColor={TC.text}
+                thumbColor="#ffffff"
               />
             </View>
 
-            <Text style={styles.label}>Available Quantity (Optional)</Text>
+            <View style={styles.switchContainer}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={styles.label}>Needs a takeaway pack</Text>
+                <Text style={{ color: TC.muted, fontSize: 12, marginTop: 2 }}>
+                  Turn off for things like bottled drinks. Only matters if takeaway packs are on in Settings.
+                </Text>
+              </View>
+              <Switch
+                value={formData.needs_pack}
+                onValueChange={(value) => setFormData({ ...formData, needs_pack: value })}
+                trackColor={{ false: TC.raised, true: '#f97316' }}
+                thumbColor="#ffffff"
+              />
+            </View>
+
+            <Text style={styles.label}>Available quantity (optional)</Text>
             <TextInput
               style={styles.input}
               value={formData.quantity_available}

@@ -44,7 +44,7 @@ export function VendorDetailsScreen() {
   const { user } = useAuth();
   const { allVendors: vendors } = useVendors();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { items, getSubtotal, vendorId: cartVendorId, addItem } = useCart();
+  const { items, getSubtotal, getItemCount, vendorId: cartVendorId, addItem } = useCart();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [showInfo, setShowInfo] = useState(false);
@@ -134,7 +134,7 @@ const handleGoBack = () => {
   setHealthCheckResult(null);
 };
   const isFav = isFavorite(vendor.id);
-  const cartItemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const cartItemCount = getItemCount();
   const cartSubtotal = getSubtotal();
 
   // Get unique categories from products

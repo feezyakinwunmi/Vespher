@@ -18,6 +18,7 @@ const DEFAULT_OWN_VEHICLE_SHARE = 80;
 const VERIFY_CODE_RPC = 'verify_delivery_code';
 
 export interface RiderOrderItem {
+  pack?: number | null; // takeaway pack number, when the item is in one
   product_id?: string;
   name: string;
   quantity: number;
@@ -32,6 +33,7 @@ export interface RiderOrder {
   rider_id: string | null;
   items: RiderOrderItem[];
   item_count: number;
+  pack_count: number;
   delivery_fee: number;
   rider_earnings: number;
   total: number;
@@ -146,8 +148,10 @@ export function mapOrder(row: any, percentage: number): RiderOrder {
       quantity: i.quantity || 1,
       price: num(i.price) ?? 0,
       image_url: i.image_url || i.image || null,
+      pack: typeof i.pack === 'number' ? i.pack : null,
     })),
     item_count: items.reduce((sum: number, i: any) => sum + (i.quantity || 1), 0),
+    pack_count: Array.isArray(row.packs) ? row.packs.length : 0,
     delivery_fee: deliveryFee,
     rider_earnings: riderShare(deliveryFee, num(row.rider_earnings), percentage),
     total: num(row.total) ?? 0,

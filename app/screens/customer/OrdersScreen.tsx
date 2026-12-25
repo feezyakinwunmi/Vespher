@@ -22,7 +22,8 @@ import { useOrders } from '../../hooks/customer/useOrders';
 import { useCart } from '../../contexts/CartContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
-import type { Order, OrderStatus } from '../../types';
+import type { Order, OrderStatus, PackLine, Product } from '../../types';
+import { fetchPackMenu } from '../../services/packs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { CustomerHeader } from '../../components/customer/CustomerHeader';
@@ -190,7 +191,7 @@ function OrderCard({ order, onPress, onOrderUpdated }: { order: Order; onPress: 
     });
   };
   const navigation = useNavigation();
-  const { addItem } = useCart();
+  const { addItem, addPackDirect } = useCart();
   const [showRatingModal, setShowRatingModal] = useState(false);
   const [imageError, setImageError] = useState(false);
   
@@ -244,44 +245,56 @@ function OrderCard({ order, onPress, onOrderUpdated }: { order: Order; onPress: 
 
 const handleReorder = async (e: any) => {
   e.stopPropagation();
-  
+
   try {
-    // Fetch full product details for each item
-    for (const item of order.items) {
-      const { data: product, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('id', item.product_id)
-        .single();
-      
-      if (error) {
-        console.error('Error fetching product:', error);
+    const lines: any[] = Array.isArray(order.items) ? order.items : parsedItems;
+    const ids = [...new Set(lines.map(l => l.product_id).filter(Boolean))];
+    const { data: rows, error } = await supabase.from('products').select('*').in('id', ids);
+    if (error) throw error;
+
+    // Current prices and availability, mapped to the cart's product shape.
+    const byId = new Map<string, Product>();
+    (rows || []).forEach((p: any) => {
+      if (p.is_available === false || p.approval_status !== 'approved') return;
+      byId.set(p.id, {
+        id: p.id,
+        vendorId: p.vendor_id,
+        name: p.name,
+        description: p.description || '',
+        price: p.price,
+        original_price: p.original_price,
+        image: p.image_url,
+        image_url: p.image_url,
+        category: p.category,
+        isAvailable: p.is_available,
+        is_popular: p.is_popular,
+        needs_pack: p.needs_pack !== false,
+      } as Product);
+    });
+
+    const vendorIdForOrder = order.vendor_id || rows?.[0]?.vendor_id;
+    const menu = vendorIdForOrder ? await fetchPackMenu(vendorIdForOrder, true) : null;
+    const usesPacks = !!menu?.settings.enabled;
+
+    // Same packs as last time. Food that was ordered before packs existed goes into one pack.
+    const packs = new Map<number, PackLine[]>();
+    let skipped = 0;
+    for (const item of lines) {
+      const product = byId.get(item.product_id);
+      if (!product || item.is_free_item) {
+        skipped += product ? 0 : 1;
         continue;
       }
-      
-      if (product) {
-        // Map the product to the format expected by addItem
-        const mappedProduct = {
-          id: product.id,
-          vendorId: product.vendor_id,
-          name: product.name,
-          description: product.description,
-          price: product.price,
-          original_price: product.original_price,
-          image: product.image_url,
-          image_url: product.image_url,
-          category: product.category,
-          isAvailable: product.is_available,
-          is_popular: product.is_popular,
-          stock_quantity: product.stock_quantity,
-          track_stock: product.track_stock,
-        };
-        
-        await addItem(mappedProduct, item.quantity);
+      if (usesPacks && product.needs_pack !== false) {
+        const key = typeof item.pack === 'number' ? item.pack : 0;
+        packs.set(key, [...(packs.get(key) || []), { product, quantity: item.quantity }]);
+      } else {
+        await addItem(product, item.quantity);
       }
     }
-    
-    showToast('Items added to cart');
+    [...packs.keys()].sort((x, y) => x - y).forEach(k => addPackDirect(vendorIdForOrder, packs.get(k)!, menu!.settings.fee));
+
+    showToast(skipped ? `Added to cart. ${skipped} item${skipped === 1 ? ' is' : 's are'} no longer available` : 'Added to cart');
     navigation.navigate('Cart' as never);
   } catch (error) {
     console.error('Error reordering:', error);

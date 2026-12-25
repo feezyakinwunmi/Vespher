@@ -32,6 +32,7 @@ import ReuseLocationPicker from '../../components/ReuseLocationPicker';
 import { BANKS } from '../../constants/banks';
 import { TC } from '../../theme/palette';
 import { AppearanceSetting } from '../../components/AppearanceSetting';
+import { PackSettingsCard } from '../../components/vendor/PackSettingsCard';
 
 type VendorScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type SettingsTab = 'profile' | 'business' | 'bank' | 'preferences' | 'promos' | 'support' ; // Added 'payouts'
@@ -1214,6 +1215,8 @@ const renderBusinessTab = () => (
 
   const renderPreferencesTab = () => (
     <View style={styles.tabContent}>
+      <PackSettingsCard />
+
       <View style={styles.settingsCard}>
         <Text style={styles.settingsCardTitle}>Notifications</Text>
         

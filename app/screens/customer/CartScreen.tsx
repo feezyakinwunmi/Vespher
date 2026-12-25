@@ -27,7 +27,7 @@ import { supabase } from '../../lib/supabase';
 import { estimatePaystackFee, PAYSTACK_FEE_PERCENTAGE } from '../../utils/fees';
 import { RootStackParamList } from '../../navigation/types';
 import { useLocation } from '../../contexts/LocationContext';
-import type { Address, CartItem } from '../../types';
+import type { Address, CartItem, Product } from '../../types';
 import Toast from 'react-native-toast-message';
 import { TC } from '../../theme/palette';
 
@@ -56,6 +56,14 @@ export function CartScreen() {
     removeItem,
     updateQuantity,
     getSubtotal,
+    getFoodSubtotal,
+    getPackagingFee,
+    getOrderLines,
+    packs,
+    editPack,
+    removePack,
+    duplicatePack,
+    openPackBuilder,
     clearCart,
     vendorId
   } = useCart();
@@ -105,13 +113,20 @@ const [applyWallet, setApplyWallet] = useState(false);
 
 
   const vendor = vendors.find(v => v.id === vendorId);
+  // subtotal = food + takeaway packs (what orders.subtotal stores). Commission,
+  // percentage discounts and thresholds use the food alone: the pack fee is the
+  // restaurant's container cost and goes to them in full.
   const subtotal = getSubtotal();
+  const foodSubtotal = getFoodSubtotal();
+  const packagingFee = getPackagingFee();
+  const orderLines = getOrderLines();
+  const cartEmpty = items.length === 0 && packs.length === 0;
 
   // Check if free delivery applies
-  const freeDeliveryEligible = isFirstOrder && subtotal > 10000;
+  const freeDeliveryEligible = isFirstOrder && foodSubtotal > 10000;
 
   // Calculate first order discount (10% instead of 20%)
-  const firstOrderDiscount = isFirstOrder ? Math.round(subtotal * 0.1) : 0;
+  const firstOrderDiscount = isFirstOrder ? Math.round(foodSubtotal * 0.1) : 0;
   const finalDiscount = Math.max(discount, firstOrderDiscount);
   const effectiveDeliveryFee = freeDeliveryEligible ? 0 : (calculatedDeliveryFee || 0);
   const total = subtotal + effectiveDeliveryFee - finalDiscount;
@@ -324,7 +339,7 @@ useEffect(() => {
       return { valid: false, message: 'This promo code is not valid for this vendor', discount: 0 };
     }
 
-    if (promoData.min_order_amount > subtotal) {
+    if (promoData.min_order_amount > foodSubtotal) {
       return {
         valid: false,
         message: `Minimum order of ₦${promoData.min_order_amount.toLocaleString()} required`,
@@ -334,7 +349,7 @@ useEffect(() => {
 
     let discountAmount = 0;
     if (promoData.discount_type === 'percentage') {
-      discountAmount = Math.round(subtotal * (promoData.discount_value / 100));
+      discountAmount = Math.round(foodSubtotal * (promoData.discount_value / 100));
       if (promoData.max_discount_amount) {
         discountAmount = Math.min(discountAmount, promoData.max_discount_amount);
       }
@@ -382,7 +397,7 @@ useEffect(() => {
 };
 
   // Function to decrease product stock after order is placed
-const decreaseProductStock = async (items: CartItem[]) => {
+const decreaseProductStock = async (items: { product: Product; quantity: number }[]) => {
   try {
     // Loop through each item in the order
     for (const item of items) {
@@ -427,7 +442,7 @@ const decreaseProductStock = async (items: CartItem[]) => {
   }
 };
 
-  const restoreProductStock = async (items: CartItem[]) => {
+  const restoreProductStock = async (items: { product: Product; quantity: number }[]) => {
   for (const item of items) {
     const { data: product } = await supabase
       .from('products')
@@ -556,10 +571,10 @@ const processOrder = async (paymentRef?: string, gatewayResponse?: any) => {
     const finalTotalAmount = subtotal + finalDeliveryFeeAmount - finalDiscount - finalWalletUsedAmount;
 
     // Check if free delivery applies (first order bonus)
-    const freeDeliveryEligible = isFirstOrder && subtotal > 10000;
+    const freeDeliveryEligible = isFirstOrder && foodSubtotal > 10000;
 
     // Calculate first order discount (10%)
-    const firstOrderDiscount = isFirstOrder ? Math.round(subtotal * 0.1) : 0;
+    const firstOrderDiscount = isFirstOrder ? Math.round(foodSubtotal * 0.1) : 0;
     const totalDiscount = Math.max(discount, firstOrderDiscount);
 
     // For database constraint, include referral bonus in discount
@@ -612,7 +627,7 @@ const processOrder = async (paymentRef?: string, gatewayResponse?: any) => {
 
     if (isPlatformPromo && discount > 0) {
       // Platform bears the discount - commission on original subtotal
-      platformCommission = Math.round(subtotal * (platformFeePercentage / 100));
+      platformCommission = Math.round(foodSubtotal * (platformFeePercentage / 100));
       vendorPayout = subtotal - platformCommission;
       console.log('🏢 Platform promo: Platform bears discount of ₦', discount);
       console.log('   Commission (10% of ₦', subtotal, '): ₦', platformCommission);
@@ -620,7 +635,7 @@ const processOrder = async (paymentRef?: string, gatewayResponse?: any) => {
 
     } else if (discount > 0) {
       // Vendor bears the discount - commission on ORIGINAL subtotal
-      platformCommission = Math.round(subtotal * (platformFeePercentage / 100));
+      platformCommission = Math.round(foodSubtotal * (platformFeePercentage / 100));
       vendorPayout = subtotal - discount - platformCommission;
       console.log('🏪 Vendor promo: Vendor bears discount of ₦', discount);
       console.log('   Commission (10% of original ₦', subtotal, '): ₦', platformCommission);
@@ -628,14 +643,14 @@ const processOrder = async (paymentRef?: string, gatewayResponse?: any) => {
 
     } else {
       // No discount
-      platformCommission = Math.round(subtotal * (platformFeePercentage / 100));
+      platformCommission = Math.round(foodSubtotal * (platformFeePercentage / 100));
       vendorPayout = subtotal - platformCommission;
       console.log('📦 No discount: Standard commission of ₦', platformCommission);
     }
 
     // Override for first order discount (platform bears it)
     if (firstOrderDiscount > 0) {
-      platformCommission = Math.round(subtotal * (platformFeePercentage / 100));
+      platformCommission = Math.round(foodSubtotal * (platformFeePercentage / 100));
       vendorPayout = subtotal - platformCommission;
       effectiveDiscount = firstOrderDiscount;
       console.log('🎁 First order discount: Platform bears discount of ₦', firstOrderDiscount);
@@ -769,12 +784,13 @@ const processOrder = async (paymentRef?: string, gatewayResponse?: any) => {
       .insert({
         customer_id: user.id,
         vendor_id: vendorId,
-        items: items.map(item => ({
+        items: orderLines.map(item => ({
           product_id: item.product.id,
           name: item.product.name,
           quantity: item.quantity,
           price: item.product.price,
           options: item.selectedOptions || [],
+          pack: item.pack ?? null,
           promotion_id: (item.product as any).promotion_id || null,
           is_promotion: (item.product as any).is_promotion || false,
           is_free_item: (item.product as any).is_free_item || false,
@@ -782,6 +798,8 @@ const processOrder = async (paymentRef?: string, gatewayResponse?: any) => {
           combo_details: (item.product as any).combo_details || null,
           promotion_price: (item.product as any).promotion_price || null,
         })),
+        packs: packs.map((pk, i) => ({ number: i + 1, fee: pk.fee })),
+        packaging_fee: packagingFee,
         status: 'pending',
         is_scheduled: orderType === 'schedule',
         scheduled_datetime: scheduledDateTime,
@@ -868,7 +886,7 @@ const processOrder = async (paymentRef?: string, gatewayResponse?: any) => {
     }
 
     // Decrease product stock
-    await decreaseProductStock(items);
+    await decreaseProductStock(orderLines);
     console.log('✅ Product stock updated');
 
     // Record first order discount if applied
@@ -1077,7 +1095,7 @@ if (paymentMethod === 'cash' && finalTotal >= 10000) {
     }
   };
 
-  if (items.length === 0) {
+  if (cartEmpty) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.emptyHeader}>
@@ -1130,6 +1148,54 @@ if (paymentMethod === 'cash' && finalTotal >= 10000) {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Cart Items */}
 
+{/* Takeaway packs */}
+{packs.length > 0 && (
+  <View style={styles.packsContainer}>
+    {packs.map((pk, i) => (
+      <View key={pk.id} style={styles.packCard}>
+        <View style={styles.packHeader}>
+          <Text style={styles.packTitle}>Pack {i + 1}</Text>
+          <Text style={styles.packTotal}>
+            ₦{(pk.lines.reduce((n, l) => n + l.product.price * l.quantity, 0) + pk.fee).toLocaleString()}
+          </Text>
+        </View>
+        {pk.lines.map(l => (
+          <View key={l.product.id} style={styles.packLine}>
+            <Text style={styles.packLineText} numberOfLines={1}>{l.quantity}× {l.product.name}</Text>
+            <Text style={styles.packLinePrice}>₦{(l.product.price * l.quantity).toLocaleString()}</Text>
+          </View>
+        ))}
+        {pk.fee > 0 && (
+          <View style={styles.packLine}>
+            <Text style={styles.packFeeText}>Takeaway pack</Text>
+            <Text style={styles.packFeeText}>₦{pk.fee.toLocaleString()}</Text>
+          </View>
+        )}
+        <View style={styles.packActions}>
+          <TouchableOpacity onPress={() => editPack(pk.id)} style={styles.packAction}>
+            <Feather name="edit-2" size={14} color={TC.text2} />
+            <Text style={styles.packActionText}>Edit</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => duplicatePack(pk.id)} style={styles.packAction}>
+            <Feather name="copy" size={14} color={TC.text2} />
+            <Text style={styles.packActionText}>Duplicate</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => removePack(pk.id)} style={styles.packAction}>
+            <Feather name="trash-2" size={14} color={TC.muted} />
+            <Text style={[styles.packActionText, { color: TC.muted }]}>Remove</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    ))}
+    {vendorId && (
+      <TouchableOpacity onPress={() => openPackBuilder(vendorId)} style={styles.addPackButton}>
+        <Feather name="plus" size={16} color="#f97316" />
+        <Text style={styles.addPackText}>Add another pack</Text>
+      </TouchableOpacity>
+    )}
+  </View>
+)}
+
 {/* Cart Items */}
 <View style={styles.itemsContainer}>
   {items.map((item) => (
@@ -1173,7 +1239,7 @@ if (paymentMethod === 'cash' && finalTotal >= 10000) {
     ]}
     disabled={item.product.is_combo_main || item.product.is_free_item}
   >
-    <Feather name="minus" size={14} color={(item.product.is_combo_main || item.product.is_free_item) ? TC.muted : "#fff"} />
+    <Feather name="minus" size={14} color={(item.product.is_combo_main || item.product.is_free_item) ? TC.muted : TC.text} />
   </TouchableOpacity>
   <Text style={styles.quantityText}>{item.quantity}</Text>
   <TouchableOpacity
@@ -1232,12 +1298,12 @@ if (paymentMethod === 'cash' && finalTotal >= 10000) {
         {promoApplied && (
           <Text style={styles.promoSuccess}>Promo code applied! You saved ₦{discount.toLocaleString()}</Text>
         )}
-        {isFirstOrder && !promoApplied && subtotal > 10000 && (
+        {isFirstOrder && !promoApplied && foodSubtotal > 10000 && (
           <Text style={styles.firstOrderText}>First order over ₦10,000 gets 10% off + FREE delivery</Text>
         )}
-        {isFirstOrder && !promoApplied && subtotal <= 10000 && (
+        {isFirstOrder && !promoApplied && foodSubtotal <= 10000 && (
           <Text style={styles.firstOrderTextSmall}>
-            Add ₦{(10000 - subtotal).toLocaleString()} more to get 10% off + FREE delivery on your first order!
+            Add ₦{(10000 - foodSubtotal).toLocaleString()} more to get 10% off + FREE delivery on your first order!
           </Text>
         )}
 
@@ -1246,9 +1312,15 @@ if (paymentMethod === 'cash' && finalTotal >= 10000) {
   <Text style={styles.modalSectionTitle}>Order summary</Text>
   <View style={styles.modalSummary}>
     <View style={styles.modalSummaryRow}>
-      <Text style={styles.modalSummaryLabel}>Items ({items.length})</Text>
-      <Text style={styles.modalSummaryValue}>₦{subtotal.toLocaleString()}</Text>
+      <Text style={styles.modalSummaryLabel}>Food ({orderLines.reduce((n, l) => n + l.quantity, 0)})</Text>
+      <Text style={styles.modalSummaryValue}>₦{foodSubtotal.toLocaleString()}</Text>
     </View>
+    {packagingFee > 0 && (
+      <View style={styles.modalSummaryRow}>
+        <Text style={styles.modalSummaryLabel}>Takeaway packs ({packs.length})</Text>
+        <Text style={styles.modalSummaryValue}>₦{packagingFee.toLocaleString()}</Text>
+      </View>
+    )}
 
     {/* Delivery Fee */}
     {isCalculatingFee ? (
@@ -1690,9 +1762,15 @@ if (paymentMethod === 'cash' && finalTotal >= 10000) {
   <Text style={styles.modalSectionTitle}>Order summary</Text>
   <View style={styles.modalSummary}>
     <View style={styles.modalSummaryRow}>
-      <Text style={styles.modalSummaryLabel}>Items ({items.length})</Text>
-      <Text style={styles.modalSummaryValue}>₦{subtotal.toLocaleString()}</Text>
+      <Text style={styles.modalSummaryLabel}>Food ({orderLines.reduce((n, l) => n + l.quantity, 0)})</Text>
+      <Text style={styles.modalSummaryValue}>₦{foodSubtotal.toLocaleString()}</Text>
     </View>
+    {packagingFee > 0 && (
+      <View style={styles.modalSummaryRow}>
+        <Text style={styles.modalSummaryLabel}>Takeaway packs ({packs.length})</Text>
+        <Text style={styles.modalSummaryValue}>₦{packagingFee.toLocaleString()}</Text>
+      </View>
+    )}
 
     {/* Delivery Fee */}
     {isCalculatingFee ? (
@@ -1885,6 +1963,20 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
+  packsContainer: { paddingHorizontal: 20, paddingTop: 16, gap: 12 },
+  packCard: { backgroundColor: TC.surface, borderRadius: 16, borderWidth: 1, borderColor: TC.hairline2, padding: 16 },
+  packHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  packTitle: { color: TC.text, fontSize: 16, fontWeight: '600' },
+  packTotal: { color: TC.text, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  packLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3, gap: 12 },
+  packLineText: { color: TC.text2, fontSize: 14, flex: 1 },
+  packLinePrice: { color: TC.subtle, fontSize: 14, fontVariant: ['tabular-nums'] },
+  packFeeText: { color: TC.subtle, fontSize: 13 },
+  packActions: { flexDirection: 'row', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: TC.hairline3 },
+  packAction: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: TC.raised },
+  packActionText: { color: TC.text2, fontSize: 13, fontWeight: '500' },
+  addPackButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(249,115,22,0.5)' },
+  addPackText: { color: '#f97316', fontSize: 14, fontWeight: '600' },
   cartItem: {
     flexDirection: 'row',
     backgroundColor: TC.surface,

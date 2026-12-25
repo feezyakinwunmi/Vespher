@@ -22,6 +22,7 @@ import { estimatePaystackFee } from '../../utils/fees';
 import Toast from 'react-native-toast-message';
 import { humanize } from '../../utils/text';
 import { TC } from '../../theme/palette';
+import { PackHeader } from '../../components/PackHeader';
 
 const { width } = Dimensions.get('window');
 
@@ -103,7 +104,9 @@ export function VendorOrderDetailsScreen() {
     if (!orderData) return null;
 
     const subtotal = orderData.subtotal || 0;
-    const platformCommission = orderData.platform_commission || Math.round(subtotal * 0.1);
+    // Takeaway pack fees go to the restaurant in full, so commission is on food only
+    const packagingFee = orderData.packaging_fee || 0;
+    const platformCommission = orderData.platform_commission || Math.round((subtotal - packagingFee) * 0.1);
     const vendorPayout = orderData.vendor_payout || (subtotal - platformCommission);
     
     const paystackFee = orderData.flutterwave_fee ?? (orderData.payment_method === 'card' ? estimatePaystackFee(orderData.total || 0) : 0);
@@ -114,6 +117,7 @@ export function VendorOrderDetailsScreen() {
 
     return {
       subtotal,
+      packagingFee,
       platformCommission,
       paystackFee,
       vatOnFee,
@@ -429,7 +433,10 @@ const renderPromotionDetails = () => {
         <Text style={styles.promotionTitle}>Promotion order</Text>
       </View>
       
-      {order.items.map((item: any, index: number) => {
+      {order.items.map((item: any, index: number) => (
+        <React.Fragment key={index}>
+        <PackHeader order={order} items={order.items || []} index={index} />
+        {(() => {
         if (item.is_promotion || item.promotion_id) {
           return (
             <View key={index} style={styles.promotionItem}>
@@ -460,7 +467,9 @@ const renderPromotionDetails = () => {
           );
         }
         return null;
-      })}
+      })()}
+        </React.Fragment>
+      ))}
     </View>
   );
 };
@@ -635,6 +644,12 @@ const renderEarningsBreakdown = () => {
         <Text style={styles.earningsLabel}>Order Subtotal:</Text>
         <Text style={styles.earningsValue}>₦{feeBreakdown.subtotal.toLocaleString()}</Text>
       </View>
+      {feeBreakdown.packagingFee > 0 && (
+        <View style={styles.earningsRow}>
+          <Text style={styles.earningsLabel}>Includes takeaway packs (no commission):</Text>
+          <Text style={styles.earningsValue}>₦{feeBreakdown.packagingFee.toLocaleString()}</Text>
+        </View>
+      )}
 
       {/* ✅ Discount Section */}
       {discountAmount > 0 && (
@@ -1063,6 +1078,8 @@ const renderScheduledDetails = () => {
       <View style={styles.itemsCard}>
   <Text style={styles.sectionTitle}>Order items</Text>
   {order?.items?.map((item: any, index: number) => (
+    <React.Fragment key={index}>
+    <PackHeader order={order} items={order.items || []} index={index} />
     <View key={index} style={styles.itemRow}>
       <View style={styles.itemInfo}>
         <Text style={styles.itemName}>{item.name}</Text>
@@ -1070,6 +1087,7 @@ const renderScheduledDetails = () => {
       </View>
       <Text style={styles.itemPrice}>₦{(item.price * item.quantity).toLocaleString()}</Text>
     </View>
+    </React.Fragment>
   ))}
 
   {/* ✅ Add discount details here */}

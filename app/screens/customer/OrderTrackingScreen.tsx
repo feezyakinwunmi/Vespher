@@ -32,6 +32,7 @@ import GoogleTrackingMap from '../../components/GoogleTrackingMap';
 
 import Toast from "react-native-toast-message";
 import { TC } from '../../theme/palette';
+import { PackHeader } from '../../components/PackHeader';
 
 const { width } = Dimensions.get("window");
 
@@ -550,6 +551,8 @@ if (loading) {
           <Text style={styles.detailsTitle}>Order details</Text>
 
           {order.items.map((item: any, i: number) => (
+            <React.Fragment key={i}>
+            <PackHeader order={order} items={order.items || []} index={i} />
             <View key={i} style={styles.itemRow}>
               <Text style={styles.itemName}>
                 {item.quantity}x {item.name}
@@ -558,6 +561,7 @@ if (loading) {
                 ₦{(item.price * item.quantity).toLocaleString()}
               </Text>
             </View>
+            </React.Fragment>
           ))}
 
           <View style={styles.totalRow}>

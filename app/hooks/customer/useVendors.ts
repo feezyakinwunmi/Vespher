@@ -172,6 +172,7 @@ async function queryVendors(): Promise<Vendor[]> {
         meal_times: p.meal_times || [],
         created_at: p.created_at,
         // Include stock fields for UI display
+        needs_pack: p.needs_pack !== false,
         stock_quantity: p.stock_quantity,
         track_stock: p.track_stock,
       })),

@@ -14,7 +14,7 @@ export async function orderCharge(caller: Caller, orderId: string): Promise<Orde
   const { admin } = caller;
   const { data: order } = await admin
     .from('orders')
-    .select('id, customer_id, vendor_id, status, subtotal, total, vendor_payout, payment_method, payment_status')
+    .select('id, customer_id, vendor_id, status, subtotal, total, vendor_payout, payment_method, payment_status, packaging_fee, packs')
     .eq('id', orderId)
     .maybeSingle();
   if (!order || order.customer_id !== caller.userId) throw new HttpError(404, 'Order not found');
@@ -26,7 +26,7 @@ export async function orderCharge(caller: Caller, orderId: string): Promise<Orde
 
   const { data: vendor } = await admin
     .from('vendors')
-    .select('paystack_subaccount_code')
+    .select('paystack_subaccount_code, pack_fee')
     .eq('id', order.vendor_id)
     .maybeSingle();
   if (!vendor?.paystack_subaccount_code) {
@@ -42,9 +42,14 @@ export async function orderCharge(caller: Caller, orderId: string): Promise<Orde
   const feePct = Number(settings?.platform_fee_percentage) || 10;
   const subtotal = Number(order.subtotal) || 0;
 
-  // The vendor never receives more than subtotal minus the standard commission,
-  // whatever the app wrote into vendor_payout.
-  const maxVendorShare = subtotal - Math.round(subtotal * (feePct / 100));
+  // Takeaway pack fees go to the vendor in full (no commission). Trust at most
+  // packs x the vendor's own pack fee, whatever the app wrote.
+  const packCount = Array.isArray(order.packs) ? order.packs.length : 0;
+  const packaging = Math.max(0, Math.min(Number(order.packaging_fee) || 0, packCount * (Number(vendor.pack_fee) || 0), subtotal));
+
+  // The vendor never receives more than subtotal minus the standard commission on
+  // the food, whatever the app wrote into vendor_payout.
+  const maxVendorShare = subtotal - Math.round((subtotal - packaging) * (feePct / 100));
   const vendorShare = Math.max(0, Math.min(Number(order.vendor_payout) || 0, maxVendorShare, amount));
   const platformShare = amount - vendorShare;
 

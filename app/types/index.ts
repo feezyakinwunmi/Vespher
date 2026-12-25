@@ -154,7 +154,19 @@ export interface Product {
     free_product_name: string;
   };
   promotion_price?: number;
-  
+  needs_pack?: boolean; // false for items that need no takeaway container
+}
+
+// A takeaway pack: one plate/container holding several portions, plus the vendor's pack fee.
+export interface PackLine {
+  product: Product;
+  quantity: number;
+}
+
+export interface CartPack {
+  id: string;
+  lines: PackLine[];
+  fee: number;
 }
 
 export interface ProductOption {

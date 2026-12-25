@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Alert } from 'react-native';
 
 export interface MenuItem {
+  needs_pack?: boolean;
   stock_quantity: number | undefined;
   track_stock: boolean;
   id: string;
